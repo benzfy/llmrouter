@@ -9,42 +9,71 @@
 //
 // 快速开始:
 //
-//	router, _ := llmrouter.NewFromFile("llm.yaml")
+//	router, _ := llmrouter.NewFromFile("llm.json")
 //	resp, _ := router.Chat(ctx, messages, "claude-sonnet-4.5")
 //
-// 配置文件示例 (llm.yaml):
+// 配置文件示例 (llm.json):
 //
-//	providers:
-//	  openrouter:
-//	    name: OpenRouter
-//	    base_url: https://openrouter.ai/api/v1
-//	    api_key: ${OPENROUTER_API_KEY}
-//	    enabled: true
-//	  openai:
-//	    name: UniAPI
-//	    base_url: https://api.example.com/v1
-//	    api_key: ${UNIAPI_API_KEY}
-//	    enabled: true
-//
-//	model_routes:
-//	  "gemini-*": openai      # Gemini 模型走 UniAPI
-//	  "doubao-*": volcengine  # 豆包模型走火山引擎
-//	  "*": openrouter         # 其他模型走 OpenRouter
-//
-//	defaults:
-//	  temperature: 0.7
-//	  max_tokens: 4096
-//	  timeout: 120
+//	{
+//	  "providers": {
+//	    "openrouter": {
+//	      "name": "OpenRouter",
+//	      "base_url": "https://openrouter.ai/api/v1",
+//	      "api_key": "${OPENROUTER_API_KEY}",
+//	      "enabled": true
+//	    },
+//	    "openai": {
+//	      "name": "UniAPI",
+//	      "base_url": "https://api.example.com/v1",
+//	      "api_key": "${UNIAPI_API_KEY}",
+//	      "enabled": true
+//	    }
+//	  },
+//	  "model_routes": [
+//	    {"pattern": "gemini-*", "provider": "openai"},
+//	    {"pattern": "doubao-*", "provider": "volcengine"},
+//	    {"pattern": "*", "provider": "openrouter"}
+//	  ],
+//	  "defaults": {
+//	    "temperature": 0.7,
+//	    "max_tokens": 4096,
+//	    "timeout": 120
+//	  }
+//	}
 package llmrouter
 
-import "context"
+import (
+	"context"
+
+	"github.com/benzfy/llmrouter/pkg/types"
+)
 
 // Version 版本号
 const Version = "0.1.0"
 
+// 导出常用类型，方便使用
+type (
+	Message        = types.Message
+	Tool           = types.Tool
+	ToolCall       = types.ToolCall
+	ChatRequest    = types.ChatRequest
+	ChatResponse   = types.ChatResponse
+	StreamCallback = types.StreamCallback
+)
+
+// 导出常用函数
+var (
+	SimpleMessage    = types.SimpleMessage
+	UserMessage      = types.UserMessage
+	SystemMessage    = types.SystemMessage
+	AssistantMessage = types.AssistantMessage
+	ToolMessage      = types.ToolMessage
+	NewTool          = types.NewTool
+)
+
 // QuickChat 快速聊天（单轮对话）
 func (r *Router) QuickChat(ctx context.Context, prompt, modelID string) (string, error) {
-	messages := []Message{
+	messages := []types.Message{
 		{Role: "user", Content: prompt},
 	}
 
@@ -62,7 +91,7 @@ func (r *Router) QuickChat(ctx context.Context, prompt, modelID string) (string,
 
 // QuickChatWithSystem 带系统提示的快速聊天
 func (r *Router) QuickChatWithSystem(ctx context.Context, systemPrompt, userPrompt, modelID string) (string, error) {
-	messages := []Message{
+	messages := []types.Message{
 		{Role: "system", Content: systemPrompt},
 		{Role: "user", Content: userPrompt},
 	}
@@ -77,41 +106,4 @@ func (r *Router) QuickChatWithSystem(ctx context.Context, systemPrompt, userProm
 	}
 
 	return resp.Choices[0].Message.Content, nil
-}
-
-// SimpleMessage 创建简单消息
-func SimpleMessage(role, content string) Message {
-	return Message{Role: role, Content: content}
-}
-
-// UserMessage 创建用户消息
-func UserMessage(content string) Message {
-	return Message{Role: "user", Content: content}
-}
-
-// SystemMessage 创建系统消息
-func SystemMessage(content string) Message {
-	return Message{Role: "system", Content: content}
-}
-
-// AssistantMessage 创建助手消息
-func AssistantMessage(content string) Message {
-	return Message{Role: "assistant", Content: content}
-}
-
-// ToolMessage 创建工具结果消息
-func ToolMessage(toolCallID, content string) Message {
-	return Message{Role: "tool", Content: content, ToolCallID: toolCallID}
-}
-
-// NewTool 创建工具定义
-func NewTool(name, description string, parameters map[string]interface{}) Tool {
-	return Tool{
-		Type: "function",
-		Function: ToolFuncDef{
-			Name:        name,
-			Description: description,
-			Parameters:  parameters,
-		},
-	}
 }

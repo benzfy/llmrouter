@@ -1,4 +1,4 @@
-package llmrouter
+package client
 
 import (
 	"bufio"
@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/benzfy/llmrouter/pkg/types"
 )
 
 // Client OpenAI 兼容的 HTTP 客户端
@@ -35,80 +37,8 @@ func (c *Client) SetReferer(referer string) {
 	c.referer = referer
 }
 
-// Message 聊天消息
-type Message struct {
-	Role       string     `json:"role"`
-	Content    string     `json:"content,omitempty"`
-	ToolCalls  []ToolCall `json:"tool_calls,omitempty"`
-	ToolCallID string     `json:"tool_call_id,omitempty"`
-}
-
-// ToolCall 工具调用
-type ToolCall struct {
-	ID       string   `json:"id"`
-	Type     string   `json:"type"`
-	Function FuncCall `json:"function"`
-}
-
-// FuncCall 函数调用
-type FuncCall struct {
-	Name      string `json:"name"`
-	Arguments string `json:"arguments"`
-}
-
-// Tool 工具定义
-type Tool struct {
-	Type     string      `json:"type"`
-	Function ToolFuncDef `json:"function"`
-}
-
-// ToolFuncDef 工具函数定义
-type ToolFuncDef struct {
-	Name        string                 `json:"name"`
-	Description string                 `json:"description"`
-	Parameters  map[string]interface{} `json:"parameters"`
-}
-
-// ChatRequest 聊天请求
-type ChatRequest struct {
-	Model       string    `json:"model"`
-	Messages    []Message `json:"messages"`
-	Tools       []Tool    `json:"tools,omitempty"`
-	MaxTokens   int       `json:"max_tokens,omitempty"`
-	Temperature float64   `json:"temperature,omitempty"`
-	Stream      bool      `json:"stream,omitempty"`
-}
-
-// ChatResponse 聊天响应
-type ChatResponse struct {
-	ID      string `json:"id"`
-	Choices []struct {
-		Message      Message `json:"message"`
-		FinishReason string  `json:"finish_reason"`
-	} `json:"choices"`
-	Usage struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-		TotalTokens      int `json:"total_tokens"`
-	} `json:"usage"`
-}
-
-// StreamChunk 流式响应块
-type StreamChunk struct {
-	Choices []struct {
-		Delta struct {
-			Content   string     `json:"content"`
-			ToolCalls []ToolCall `json:"tool_calls,omitempty"`
-		} `json:"delta"`
-		FinishReason string `json:"finish_reason"`
-	} `json:"choices"`
-}
-
-// StreamCallback 流式回调
-type StreamCallback func(content string)
-
 // Chat 发送聊天请求
-func (c *Client) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, error) {
+func (c *Client) Chat(ctx context.Context, req *types.ChatRequest) (*types.ChatResponse, error) {
 	reqBody, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("marshal request: %w", err)
@@ -136,7 +66,7 @@ func (c *Client) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, err
 		return nil, fmt.Errorf("API error: status=%d, body=%s", resp.StatusCode, string(body))
 	}
 
-	var chatResp ChatResponse
+	var chatResp types.ChatResponse
 	if err := json.Unmarshal(body, &chatResp); err != nil {
 		return nil, fmt.Errorf("unmarshal response: %w", err)
 	}
@@ -145,7 +75,7 @@ func (c *Client) Chat(ctx context.Context, req *ChatRequest) (*ChatResponse, err
 }
 
 // ChatStream 流式聊天请求
-func (c *Client) ChatStream(ctx context.Context, req *ChatRequest, callback StreamCallback) (*ChatResponse, error) {
+func (c *Client) ChatStream(ctx context.Context, req *types.ChatRequest, callback types.StreamCallback) (*types.ChatResponse, error) {
 	req.Stream = true
 
 	reqBody, err := json.Marshal(req)
@@ -174,8 +104,8 @@ func (c *Client) ChatStream(ctx context.Context, req *ChatRequest, callback Stre
 
 	// 解析流式响应
 	var fullContent strings.Builder
-	var toolCalls []ToolCall
-	toolCallMap := make(map[int]*ToolCall)
+	var toolCalls []types.ToolCall
+	toolCallMap := make(map[int]*types.ToolCall)
 
 	scanner := bufio.NewScanner(resp.Body)
 	for scanner.Scan() {
@@ -190,7 +120,7 @@ func (c *Client) ChatStream(ctx context.Context, req *ChatRequest, callback Stre
 			break
 		}
 
-		var chunk StreamChunk
+		var chunk types.StreamChunk
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 			continue
 		}
@@ -227,13 +157,13 @@ func (c *Client) ChatStream(ctx context.Context, req *ChatRequest, callback Stre
 		toolCalls = append(toolCalls, *tc)
 	}
 
-	return &ChatResponse{
+	return &types.ChatResponse{
 		Choices: []struct {
-			Message      Message `json:"message"`
-			FinishReason string  `json:"finish_reason"`
+			Message      types.Message `json:"message"`
+			FinishReason string        `json:"finish_reason"`
 		}{
 			{
-				Message: Message{
+				Message: types.Message{
 					Role:      "assistant",
 					Content:   fullContent.String(),
 					ToolCalls: toolCalls,
@@ -252,3 +182,4 @@ func (c *Client) setHeaders(req *http.Request) {
 		req.Header.Set("HTTP-Referer", c.referer)
 	}
 }
+

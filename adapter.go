@@ -2,13 +2,15 @@ package llmrouter
 
 import (
 	"context"
+
+	"github.com/benzfy/llmrouter/pkg/types"
 )
 
 // LLMClient 通用 LLM 客户端接口
 // 其他包可以定义自己的接口，只要方法签名兼容即可
 type LLMClient interface {
-	ChatWithTools(ctx context.Context, messages []Message, tools []Tool, model string) (*LLMResponse, error)
-	ChatWithToolsStream(ctx context.Context, messages []Message, tools []Tool, model string, streamCallback func(content string)) (*LLMResponse, error)
+	ChatWithTools(ctx context.Context, messages []types.Message, tools []types.Tool, model string) (*LLMResponse, error)
+	ChatWithToolsStream(ctx context.Context, messages []types.Message, tools []types.Tool, model string, streamCallback func(content string)) (*LLMResponse, error)
 }
 
 // LLMResponse LLM 响应
@@ -36,7 +38,7 @@ func NewAdapter(router *Router) *RouterAdapter {
 }
 
 // ChatWithTools 实现 LLMClient 接口
-func (a *RouterAdapter) ChatWithTools(ctx context.Context, messages []Message, tools []Tool, model string) (*LLMResponse, error) {
+func (a *RouterAdapter) ChatWithTools(ctx context.Context, messages []types.Message, tools []types.Tool, model string) (*LLMResponse, error) {
 	resp, err := a.router.ChatWithOptions(ctx, messages, model, tools, 0, 0)
 	if err != nil {
 		return nil, err
@@ -46,7 +48,7 @@ func (a *RouterAdapter) ChatWithTools(ctx context.Context, messages []Message, t
 }
 
 // ChatWithToolsStream 实现 LLMClient 接口
-func (a *RouterAdapter) ChatWithToolsStream(ctx context.Context, messages []Message, tools []Tool, model string, streamCallback func(content string)) (*LLMResponse, error) {
+func (a *RouterAdapter) ChatWithToolsStream(ctx context.Context, messages []types.Message, tools []types.Tool, model string, streamCallback func(content string)) (*LLMResponse, error) {
 	resp, err := a.router.ChatStreamWithOptions(ctx, messages, model, tools, 0, 0, streamCallback)
 	if err != nil {
 		return nil, err
@@ -56,7 +58,7 @@ func (a *RouterAdapter) ChatWithToolsStream(ctx context.Context, messages []Mess
 }
 
 // convertResponse 转换响应格式
-func convertResponse(resp *ChatResponse) *LLMResponse {
+func convertResponse(resp *types.ChatResponse) *LLMResponse {
 	if len(resp.Choices) == 0 {
 		return &LLMResponse{}
 	}

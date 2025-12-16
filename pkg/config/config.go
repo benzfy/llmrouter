@@ -1,45 +1,42 @@
-// Package llmrouter 提供 LLM 模型路由功能
-// 支持多 Provider 配置，自动根据模型名路由到对应的 API
-package llmrouter
+// Package config 处理配置加载和解析
+package config
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
+
+// RouteRule 路由规则
+type RouteRule struct {
+	Pattern  string `json:"pattern"`  // 模式，如 "gemini-*" 或 "*"
+	Provider string `json:"provider"` // 目标 provider key
+}
 
 // Config 完整配置结构
 type Config struct {
-	Providers   map[string]ProviderConfig `yaml:"providers"`
-	ModelRoutes map[string]string         `yaml:"model_routes"` // model_pattern -> provider_key
-	Defaults    DefaultsConfig            `yaml:"defaults"`
+	Providers   map[string]ProviderConfig `json:"providers"`
+	ModelRoutes []RouteRule               `json:"model_routes"` // 有序路由规则
+	Defaults    DefaultsConfig            `json:"defaults"`
 }
 
 // ProviderConfig Provider 配置
 type ProviderConfig struct {
-	Name    string        `yaml:"name"`
-	BaseURL string        `yaml:"base_url"`
-	APIKey  string        `yaml:"api_key"`
-	Enabled bool          `yaml:"enabled"`
-	Models  []ModelConfig `yaml:"models,omitempty"` // 可选，用于文档/验证
-}
-
-// ModelConfig 模型配置（可选，主要用于文档）
-type ModelConfig struct {
-	ID   string `yaml:"id"`
-	Name string `yaml:"name"`
+	Name    string `json:"name"`
+	BaseURL string `json:"base_url"`
+	APIKey  string `json:"api_key"`
+	Enabled bool   `json:"enabled"`
 }
 
 // DefaultsConfig 默认配置
 type DefaultsConfig struct {
-	Temperature float64 `yaml:"temperature"`
-	MaxTokens   int     `yaml:"max_tokens"`
-	Timeout     int     `yaml:"timeout"` // 秒
+	Temperature float64 `json:"temperature"`
+	MaxTokens   int     `json:"max_tokens"`
+	Timeout     int     `json:"timeout"` // 秒
 }
 
-// LoadConfig 从 YAML 文件加载配置
+// LoadConfig 从 JSON 文件加载配置
 func LoadConfig(path string) (*Config, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -49,10 +46,10 @@ func LoadConfig(path string) (*Config, error) {
 	return ParseConfig(data)
 }
 
-// ParseConfig 解析 YAML 配置
+// ParseConfig 解析 JSON 配置
 func ParseConfig(data []byte) (*Config, error) {
 	var config Config
-	if err := yaml.Unmarshal(data, &config); err != nil {
+	if err := json.Unmarshal(data, &config); err != nil {
 		return nil, fmt.Errorf("failed to parse config: %w", err)
 	}
 
@@ -109,14 +106,14 @@ func validateConfig(config *Config) error {
 	}
 
 	// 验证 model_routes 中的 provider 是否存在
-	for pattern, providerKey := range config.ModelRoutes {
-		provider, ok := config.Providers[providerKey]
+	for _, rule := range config.ModelRoutes {
+		provider, ok := config.Providers[rule.Provider]
 		if !ok {
-			errors = append(errors, fmt.Sprintf("model_route '%s': provider '%s' not found", pattern, providerKey))
+			errors = append(errors, fmt.Sprintf("model_route '%s': provider '%s' not found", rule.Pattern, rule.Provider))
 			continue
 		}
 		if !provider.Enabled {
-			errors = append(errors, fmt.Sprintf("model_route '%s': provider '%s' is disabled", pattern, providerKey))
+			errors = append(errors, fmt.Sprintf("model_route '%s': provider '%s' is disabled", rule.Pattern, rule.Provider))
 		}
 	}
 
@@ -127,18 +124,13 @@ func validateConfig(config *Config) error {
 	return nil
 }
 
-// routeModel 根据模型名匹配路由规则，返回 provider key
-func (c *Config) routeModel(modelID string) (string, error) {
-	// 按规则匹配
-	for pattern, providerKey := range c.ModelRoutes {
-		if matchPattern(pattern, modelID) {
-			return providerKey, nil
+// RouteModel 根据模型名匹配路由规则，返回 provider key
+// 按配置顺序匹配，第一个匹配的规则胜出
+func (c *Config) RouteModel(modelID string) (string, error) {
+	for _, rule := range c.ModelRoutes {
+		if matchPattern(rule.Pattern, modelID) {
+			return rule.Provider, nil
 		}
-	}
-
-	// 默认路由
-	if defaultProvider, ok := c.ModelRoutes["*"]; ok {
-		return defaultProvider, nil
 	}
 
 	return "", fmt.Errorf("no route found for model: %s", modelID)
@@ -155,3 +147,4 @@ func matchPattern(pattern, value string) bool {
 	}
 	return pattern == value
 }
+

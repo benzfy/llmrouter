@@ -1,5 +1,3 @@
-module github.com/zhoufangyuan/llmrouter
+module github.com/benzfy/llmrouter
 
 go 1.22
-
-require gopkg.in/yaml.v3 v3.0.1
